@@ -1,6 +1,11 @@
 # Báo cáo: Chương trình Trích xuất Frame Ổn định từ POV Video của Humanoid Robot
 
 **File chương trình:** [`stable_frame_extractor.py`](stable_frame_extractor.py)
+**Link ảnh đã trích xuất**
+```
+https://drive.google.com/drive/folders/1wKDIedLgJLnCW7U5tVx5Qibj4z2cawZW?usp=sharing
+```
+- Mỗi 3s trích xuất 1 frame ổn định nhất (stable) và một điểm bất ổn định nhất (unstable)
 **Mục tiêu:** Từ video POV (point-of-view) thu được từ tầm nhìn của humanoid robot, tự động trích xuất những frame **ổn định nhất** — ít rung (motion blur do camera dịch chuyển) và ít nhoè (defocus/blur).
 
 ---

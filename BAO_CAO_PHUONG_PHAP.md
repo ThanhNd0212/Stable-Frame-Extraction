@@ -1,16 +1,16 @@
 # Stable Frame Extractor — Báo cáo phương pháp
 
-Báo cáo mô tả đúng phương pháp đang chạy trong `stable_frame_extractor_score.py` (bản hiện tại). Đi từ
-tổng quan đến chi tiết từng công thức/tham số.
+Báo cáo chương trình `stable_frame_extractor_score.py` (version 2). 
 
----
-
-## 1. Tổng quan
+Slide báo cáo bổ sung công thức, visualize:
+```
+https://docs.google.com/presentation/d/1WcIH8xu7eBvwVXDLfZvzddUH4FwGSDWrH0Rm44rKKl8/edit?usp=sharing
+```
 
 **Bài toán:** từ video POV của robot (rung, đôi khi nhoè), tìm ra những frame **ổn định** (camera gần
 như đứng yên) và **đủ nét** để dùng tiếp (ví dụ dựng bản đồ, nhận diện vật thể).
 
-**Cách tiếp cận:** không dùng cảm biến chuyển động — ước lượng chuyển động camera thuần từ ảnh, bằng
+**Cách tiếp cận:** Uớc lượng chuyển động camera thuần từ ảnh, bằng
 Feature Matching + RANSAC giữa 2 frame liên tiếp.
 
 ```
@@ -32,7 +32,7 @@ So với ngưỡng đã chốt (translation/rotation/scale: Otsu; sharpness: rol
    STABLE  /  UNSTABLE
 ```
 
-Chương trình có **2 chế độ xuất kết quả** (§6) dùng chung toàn bộ phần đo đạc và ngưỡng ở trên.
+Chương trình có **2 chế độ xuất kết quả** (Mục 6) dùng chung toàn bộ phần đo đạc và ngưỡng ở trên.
 
 ---
 
@@ -191,34 +191,37 @@ Cả 2 chế độ đều ghi `metrics_report.csv` (đủ 4 chỉ số raw + `sh
 
 ### Ví dụ chạy lệnh
 
+Thư mục output mặc định (`--out`) = `<tên video không đuôi>_ket_qua` (vd `input.mp4` →
+`input_ket_qua/`) — có thể ghi đè bằng `--out <thư mục khác>`.
+
 **`--mode interval`** — mỗi 3s lấy 1 frame ổn định nhất + 1 frame kém nhất (đối chứng), không lọc ngưỡng:
 
 ```bash
-python stable_frame_extractor_score.py input.mp4 --out ket_qua --mode interval
+python stable_frame_extractor_score.py input.mp4 --mode interval
 ```
 
 Tuỳ biến: mỗi 5s lấy 3 frame ổn định nhất, cách nhau tối thiểu 10 frame —
 
 ```bash
-python stable_frame_extractor_score.py input.mp4 --out ket_qua --mode interval --interval 5 --per-interval 3 --min-gap 10
+python stable_frame_extractor_score.py input.mp4 --mode interval --interval 5 --per-interval 3 --min-gap 10
 ```
 
 Biến thể top-N toàn video (tắt chia đoạn) —
 
 ```bash
-python stable_frame_extractor_score.py input.mp4 --out ket_qua --mode interval --interval 0 --top 30
+python stable_frame_extractor_score.py input.mp4 --mode interval --interval 0 --top 30
 ```
 
 **`--mode threshold`** — lọc ngưỡng cứng, xuất toàn bộ frame đã phân loại stable/unstable:
 
 ```bash
-python stable_frame_extractor_score.py input.mp4 --out ket_qua --mode threshold
+python stable_frame_extractor_score.py input.mp4 --mode threshold
 ```
 
 Tuỳ biến ngưỡng hoặc bỏ bớt frame khi đo cho video dài —
 
 ```bash
-python stable_frame_extractor_score.py input.mp4 --out ket_qua --mode threshold \
+python stable_frame_extractor_score.py input.mp4 --mode threshold \
     --max-translation 2.63 --max-rotation 0.27 --scale-tol 0.018 --every 3
 ```
 
@@ -233,14 +236,14 @@ python stable_frame_extractor_score.py input.mp4 --out ket_qua --mode threshold 
 Ví dụ — chế độ `interval`, chỉ lấy frame ổn định nhất mỗi đoạn, ảnh sạch không chữ, kèm video debug:
 
 ```bash
-python stable_frame_extractor_score.py input.mp4 --out ket_qua --mode interval \
+python stable_frame_extractor_score.py input.mp4 --mode interval \
     --no-unstable --no-overlay --debug-video
 ```
 
 Ví dụ — chế độ `threshold`, chỉ xuất ảnh nhóm đạt ngưỡng (bỏ hẳn nhóm unstable để tiết kiệm dung lượng):
 
 ```bash
-python stable_frame_extractor_score.py input.mp4 --out ket_qua --mode threshold --no-unstable
+python stable_frame_extractor_score.py input.mp4 --mode threshold --no-unstable
 ```
 
 Lưu ý: dù dùng `--no-unstable`, số liệu thống kê (bao nhiêu frame đạt/không đạt) vẫn được in ra console
@@ -252,6 +255,7 @@ và ghi đủ trong `metrics_report.csv` — chỉ ảnh của nhóm unstable l�
 
 | Tham số | Giá trị | Ý nghĩa |
 |---|---|---|
+| `--out` | `<tên video>_ket_qua` | Thư mục gốc xuất kết quả (tự đặt theo tên video) |
 | `--detector` | orb | Bộ phát hiện feature |
 | `--max-features` | 1000 | Số feature tối đa mỗi frame |
 | Lowe's ratio | 0.75 | Ngưỡng lọc khớp điểm tốt |

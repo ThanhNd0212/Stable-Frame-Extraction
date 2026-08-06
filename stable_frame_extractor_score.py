@@ -19,20 +19,31 @@ Luồng xử lý:
 Chương trình có 2 CHẾ ĐỘ tách biệt, chọn bằng --mode (mặc định "interval"):
 
     --mode interval (KHÔNG lọc theo ngưỡng cứng):
-        Chia video thành các đoạn dài --interval giây; mỗi đoạn lấy --per-interval
-        frame ỔN ĐỊNH NHẤT (điểm stability_score cao nhất) và 1 frame KÉM ỔN ĐỊNH
-        NHẤT (điểm thấp nhất) để đối chứng trực quan. Xuất vào <out>/interval_mode/.
+        Chia video thành các đoạn dài --interval giây; trong mỗi đoạn, danh
+        sách frame lại được chia đều thành --per-interval nhóm con bằng nhau
+        theo SỐ LƯỢNG frame (không phải theo mốc thời gian tuyệt đối), mỗi
+        nhóm con lấy 1 frame ỔN ĐỊNH NHẤT (điểm stability_score cao nhất
+        trong nhóm con đó) - đảm bảo các frame lấy ra trải đều dọc đoạn (bám
+        overall motion của cả đoạn) thay vì dồn cụm, và luôn đủ K frame kể cả
+        khi mật độ frame không đều. Ngoài ra lấy thêm 1 frame KÉM ỔN ĐỊNH
+        NHẤT của cả đoạn (điểm thấp nhất) để đối chứng trực quan.
+        Xuất vào <out>/interval_mode/.
 
     --mode threshold (CÓ lọc theo ngưỡng cứng translation/rotation/scale/sharpness):
         Không lấy mẫu theo đoạn thời gian - xuất TẤT CẢ frame đã đo, mỗi frame gắn
         nhãn đúng theo kết quả lọc: đạt cả 4 tiêu chí -> "stable_", không đạt ->
         "unstable_". Xuất vào <out>/threshold_mode/.
 
+Thư mục output mặc định (--out) = "<tên video không đuôi>_ket_qua", vd input.mp4 -> input_ket_qua/.
+
 Cách dùng:
     # Mặc định: chế độ interval, mỗi 3s lấy 1 frame ổn định nhất + 1 frame kém nhất
-    python stable_frame_extractor_score.py input.mp4 --out stable_frames
-    # Mỗi 5 giây lấy 3 frame ổn định nhất, cách nhau tối thiểu 10 frame
+    python stable_frame_extractor_score.py input.mp4
+    # Mỗi 5 giây chia 3 nhóm con đều nhau (theo số lượng frame), mỗi nhóm lấy 1
+    # frame ổn định nhất (cách nhau tối thiểu 10 frame nếu min-gap cho phép)
     python stable_frame_extractor_score.py input.mp4 --interval 5 --per-interval 3 --min-gap 10
+    # Mỗi giây chia đều 5 nhóm frame liên tiếp, mỗi nhóm lấy 1 frame -> 5 frame/giây trải đều
+    python stable_frame_extractor_score.py input.mp4 --interval 1 --per-interval 5
     # Tắt chế độ theo giây, quay lại top-N toàn video (vẫn thuộc --mode interval)
     python stable_frame_extractor_score.py input.mp4 --interval 0 --top 30
     # Chế độ threshold: xuất TOÀN BỘ frame, phân loại stable/unstable theo ngưỡng
@@ -503,15 +514,27 @@ def select_per_interval(
     require_sharp: bool = False,
 ) -> list[FrameMetrics]:
     """
-    Chia video thành các đoạn dài `interval_s` giây; mỗi đoạn chọn `n_per_interval`
-    frame ổn định nhất (theo stability_score) -> "mỗi N giây lấy K frame ổn định nhất".
+    Chia video thành các đoạn dài `interval_s` giây; trong mỗi đoạn, danh sách
+    frame (đã sắp theo thời gian) lại được chia đều thành `n_per_interval` nhóm
+    con bằng nhau theo SỐ LƯỢNG frame, và mỗi nhóm con chọn ĐÚNG 1 frame ổn
+    định nhất (theo stability_score).
 
-    n_per_interval: số frame lấy trong mỗi đoạn (K). K=1 -> lấy 1 frame/đoạn.
+    Ví dụ --interval 1 --per-interval 5, đoạn có 25 frame: chia thành 5 nhóm
+    5-frame liên tiếp theo thứ tự thời gian, mỗi nhóm lấy 1 frame điểm cao
+    nhất -> vẫn ra 5 frame/giây trải đều dọc đoạn (bám overall motion của cả
+    đoạn), thay vì có thể lấy 5 frame dồn cụm ở một chỗ nếu chỉ xếp hạng
+    top-K trên cả đoạn. Chia theo SỐ LƯỢNG (thay vì theo mốc thời gian tuyệt
+    đối) để luôn đủ K frame/đoạn kể cả khi mật độ frame không đều (--every
+    lớn, frame rate thực tế dao động).
+
+    n_per_interval: số nhóm con (= số frame tối đa lấy) trong mỗi đoạn (K).
+             K=1 -> lấy 1 frame/đoạn (tương đương hành vi cũ).
     min_gap: khoảng cách frame tối thiểu giữa các frame chọn TRONG cùng một đoạn,
              để K frame không nằm sát nhau (gần như trùng). 0 = không ràng buộc.
     require_sharp: nếu True, bỏ qua frame có sharpness < m.sharp_thresh (ngưỡng
              rolling per-frame - cần gọi compute_rolling_sharp_thresh() trước) khi
-             chọn; nếu cả đoạn đều bị loại thì vẫn lấy theo điểm để không bỏ trống đoạn.
+             chọn; nếu cả nhóm con đều bị loại thì vẫn lấy theo điểm để không
+             bỏ trống nhóm.
     """
     if not metrics or interval_s <= 0:
         return []
@@ -521,17 +544,22 @@ def select_per_interval(
 
     selected: list[FrameMetrics] = []
     for b in sorted(buckets):
-        group = buckets[b]
-        sharp_enough = [m for m in group if m.sharpness >= m.sharp_thresh] if require_sharp else group
-        pool = sharp_enough if sharp_enough else group  # tránh bỏ trống đoạn
-        # Xếp hạng theo điểm ổn định rồi lấy tối đa K frame trong đoạn
-        ranked = sorted(pool, key=lambda m: m.stability_score, reverse=True)
+        group = sorted(buckets[b], key=lambda m: m.timestamp)  # thứ tự thời gian trong đoạn
+        n = len(group)
         chosen: list[FrameMetrics] = []
-        for m in ranked:
-            if min_gap > 0 and any(abs(m.index - c.index) < min_gap for c in chosen):
-                continue  # quá sát frame đã chọn trong đoạn -> bỏ qua
-            chosen.append(m)
-            if len(chosen) >= k:
+        for j in range(k):
+            lo = (j * n) // k
+            hi = ((j + 1) * n) // k
+            sub_group = group[lo:hi]
+            if not sub_group:
+                continue  # đoạn có ít frame hơn K -> nhóm con này trống, bỏ qua
+            sharp_enough = [m for m in sub_group if m.sharpness >= m.sharp_thresh] if require_sharp else sub_group
+            pool = sharp_enough if sharp_enough else sub_group  # tránh bỏ trống nhóm con
+            ranked = sorted(pool, key=lambda m: m.stability_score, reverse=True)
+            for m in ranked:
+                if min_gap > 0 and any(abs(m.index - c.index) < min_gap for c in chosen):
+                    continue  # quá sát frame đã chọn trong đoạn -> thử frame kế tiếp trong nhóm con
+                chosen.append(m)
                 break
         selected.extend(chosen)
     return selected
@@ -833,8 +861,9 @@ def main():
         description="Trích xuất frame ổn định nhất từ POV video (Feature Matching + Homography)."
     )
     ap.add_argument("video", help="Đường dẫn video đầu vào")
-    ap.add_argument("--out", default="stable_frames",
-                    help="Thư mục gốc xuất kết quả (mỗi chế độ tạo 1 thư mục con riêng)")
+    ap.add_argument("--out", default=None,
+                    help="Thư mục gốc xuất kết quả (mỗi chế độ tạo 1 thư mục con riêng). "
+                         "Mặc định: '<tên video không đuôi>_ket_qua'")
     ap.add_argument("--mode", choices=["interval", "threshold"], default="interval",
                     help="'interval' (mặc định): KHÔNG lọc ngưỡng, mỗi đoạn --interval giây lấy "
                          "--per-interval frame ổn định nhất + 1 frame kém nhất -> <out>/interval_mode/. "
@@ -844,7 +873,10 @@ def main():
                     help="[mode=interval] Độ dài mỗi đoạn thời gian (giây, mặc định 3s). "
                          "Đặt 0 để tắt và dùng chế độ top-N toàn video.")
     ap.add_argument("--per-interval", type=int, default=1,
-                    help="[mode=interval] Số frame ổn định nhất lấy trong MỖI đoạn (mặc định 1)")
+                    help="[mode=interval] Số nhóm con chia đều (theo SỐ LƯỢNG frame) trong MỖI "
+                         "đoạn --interval, mỗi nhóm con lấy 1 frame ổn định nhất (mặc định 1). "
+                         "Vd --interval 1 --per-interval 5 -> mỗi giây chia 5 nhóm frame liên "
+                         "tiếp, lấy 5 frame trải đều dọc đoạn.")
     ap.add_argument("--top", type=int, default=30,
                     help="[mode=interval] Chỉ dùng khi --interval 0: số frame ổn định nhất muốn lấy")
     ap.add_argument("--every", type=int, default=1,
@@ -883,6 +915,11 @@ def main():
     ap.add_argument("--sharp-ratio", type=float, default=0.5,
                     help="Hệ số nhân với baseline cục bộ để ra ngưỡng sharpness")
     args = ap.parse_args()
+
+    if args.out is None:
+        video_stem = os.path.splitext(os.path.basename(args.video))[0]
+        args.out = f"{video_stem}_ket_qua"
+    print(f"[i] Thư mục output: {args.out}")
 
     metrics, fps = extract_stable_frames(
         args.video, detector=args.detector, every=args.every,
